@@ -35,9 +35,9 @@ def seed(today, scenario="blocked"):
         columns=["ID", "Severity", "Status", "Owner"])
     deps = pd.DataFrame(
         [["DEP-1", "Access-control fix in document search index", "Technology",
-          "Resolved" if fixed else "Open", today + timedelta(days=2)],
-         ["DEP-2", "Contact centre agent training", "Business", "Resolved", today - timedelta(days=3)]],
-        columns=["ID", "Dependency", "Owner", "Status", "Due"])
+          "Resolved" if fixed else "Open", today + timedelta(days=2), True],
+         ["DEP-2", "Contact centre agent training", "Business", "Resolved", today - timedelta(days=3), False]],
+        columns=["ID", "Dependency", "Owner", "Status", "Due", "Security"])
     uat_deadline = today + timedelta(days=3) if fixed else today - timedelta(days=2)
     release_date = today + timedelta(days=10)
 

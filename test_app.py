@@ -122,7 +122,6 @@ BANNED = llm.banned_words(release_ready=False, reconciled=False, signed=False)
     "Recommendation: GO. UAT 2/4. D-101 closed.",
     "The release is ready.",
     "UAT shows 4 of 4 complete with 99 users.",
-    "",
 ])
 def test_unsupported_ai_commentary_is_discarded(reply):
     text, source = llm.commentary(REPORT, BANNED, "test-key", client=fake_client(reply))
@@ -132,16 +131,101 @@ def test_unsupported_ai_commentary_is_discarded(reply):
 def test_supported_ai_commentary_is_kept():
     reply = "The release remains NO-GO while D-101 is open. Focus on remaining UAT work."
     text, source = llm.commentary(REPORT, BANNED, "test-key", client=fake_client(reply))
-    assert text == reply and "AI commentary" in source
+    assert text == reply and source == llm.SUCCESS
 
 
-def test_ai_failure_shows_the_provider_code():
-    class RateLimitError(Exception):
-        code = "insufficient_quota"
-    _, source = llm.commentary(REPORT, BANNED, "test-key", client=fake_client(RateLimitError("details")))
-    assert "RateLimitError insufficient_quota" in source and "details" not in source
+@pytest.mark.parametrize("name, code, shown", [
+    ("AuthenticationError", "invalid_api_key", "API key was rejected"),
+    ("RateLimitError", "insufficient_quota", "check billing"),
+    ("NotFoundError", "model_not_found", "check OPENAI_MODEL"),
+    ("SomethingNew", None, "see the app logs"),
+])
+def test_ai_failure_shows_a_plain_reason_and_logs_identifiers_only(name, code, shown, caplog):
+    error = type(name, (Exception,), {"code": code})("secret detail sk-abc123")
+    _, source = llm.commentary(REPORT, BANNED, "sk-abc123", client=fake_client(error))
+    assert shown in source and name not in source
+    assert name in caplog.text
+    assert "secret detail" not in source + caplog.text and "sk-abc123" not in source + caplog.text
+
+
+def test_credential_pasted_into_model_setting_is_not_logged(caplog):
+    llm.commentary(REPORT, BANNED, "k", model="sk-oops123", client=fake_client(RuntimeError()))
+    assert "sk-oops123" not in caplog.text
+
+
+def test_empty_ai_reply_is_reported_separately():
+    _, source = llm.commentary(REPORT, BANNED, "test-key", client=fake_client(None))
+    assert "returned no text" in source
+
+
+def test_settings_are_trimmed_and_fall_back_to_secrets():
+    assert llm.setting("K", {}, {"K": "  abc \n"}) == "abc"
+    assert llm.setting("K", {"K": "env"}, {"K": "secret"}) == "env"
+    assert llm.setting("K", {}, {}) is None
+
+    class NoSecretsFile:
+        def get(self, _):
+            raise FileNotFoundError
+    assert llm.setting("K", {}, NoSecretsFile()) is None
 
 
 def test_ai_failure_falls_back_without_leaking_the_key():
     text, source = llm.commentary(REPORT, BANNED, "sk-secret", client=fake_client(RuntimeError("sk-secret")))
     assert text is None and "unavailable" in source and "sk-secret" not in source
+
+
+# ---------------- Reporting, revocation coverage and privacy ----------------
+@pytest.mark.parametrize("label, value", [
+    ("Eligible users", 120), ("Active users", 70), ("Baseline minutes per task", 6.0),
+    ("Current minutes per task", 2.0), ("Tasks per active user per day", 12), ("Working days per year", 210),
+    ("Hourly cost AED", 110.0), ("Annual solution cost AED", 120000.0),
+    ("Finance estimate of annual gross capacity value AED", 560000.0),
+])
+def test_every_financial_input_revokes_signoff(app, label, value):
+    widget(app.text_input, "Finance approver name").input("F. Approver")
+    click(app, "Record Finance sign-off (simulated)")
+    widget(app.number_input, label).set_value(value).run()
+    assert app.session_state["signoff"]["revoked"]
+
+
+def test_product_change_revokes_approvals(app):
+    widget(app.text_input, "Product").input("Another Assistant").run()
+    assert set(statuses(app).values()) == {"Pending"}
+
+
+def test_report_reminders_and_summary(app):
+    click(app, "Run UAT & Release Agent")
+    boxes = [c.value for c in app.code]
+    assert len(boxes) >= 3 and all(b.startswith("Subject:") for b in boxes)
+    click(app, "Generate executive status report")
+    pack = app.session_state["exec_pack"]
+    for heading in ["Overall status: 🔴 RED", "Key risks", "Leadership decisions required",
+                    "Release readiness", "Business value", "Prioritised actions"]:
+        assert heading in pack["summary"]
+    assert "Stakeholder reminder drafts" not in pack["report"]
+
+
+def test_approver_names_are_not_sent_to_the_model(monkeypatch):
+    sent = []
+
+    def spy(report, banned, key, model):
+        sent.append(report)
+        return None, "Rules-based report (test)"
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "commentary", spy)
+    at = AppTest.from_file("app.py", default_timeout=60).run()
+    widget(at.selectbox, "Scenario").set_value("remediated").run()
+    click(at, "Load scenario")
+    approve(at, "Finance")
+    approve(at, "Risk")
+    widget(at.selectbox, "Release decision").set_value("Go")
+    widget(at.text_input, "Release owner name").input("Zelda Releaseowner")
+    click(at, "Record release decision")
+    widget(at.text_input, "Finance approver name").input("Yusuf Financeperson")
+    click(at, "Record Finance sign-off (simulated)")
+    for label in ["Run UAT & Release Agent", "Run Value Delivery Agent", "Generate executive status report"]:
+        click(at, label)
+    assert len(sent) == 3
+    assert not any("Zelda" in s or "Yusuf" in s for s in sent)
+    assert "Zelda Releaseowner" in at.session_state["exec_pack"]["report"]
