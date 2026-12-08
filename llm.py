@@ -38,6 +38,15 @@ def check_commentary(text, report, banned):
     return not any(re.search(rf"\b{re.escape(w)}\b", lowered) for w in banned)
 
 
+def error_type(error):
+    """Error class and provider code only. The message is never used: it can echo credentials."""
+    parts = [type(error).__name__]
+    code = getattr(error, "code", None)
+    if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code):
+        parts.append(code)
+    return " ".join(parts)
+
+
 def commentary(report, banned, api_key, model=DEFAULT_MODEL, client=None):
     """Return (text or None, source label). Never raises and never includes the key in a message."""
     if not api_key:
@@ -47,11 +56,11 @@ def commentary(report, banned, api_key, model=DEFAULT_MODEL, client=None):
             from openai import OpenAI
             client = OpenAI(api_key=api_key, timeout=20, max_retries=0)
         text = client.chat.completions.create(
-            model=model, max_tokens=300,
+            model=model, max_completion_tokens=1000,  # headroom for models that also spend tokens reasoning
             messages=[{"role": "system", "content": SYSTEM.format(banned=", ".join(banned) or "none")},
                       {"role": "user", "content": report}]).choices[0].message.content
-    except Exception:
-        return None, "Rules-based report (AI service unavailable)"
+    except Exception as error:
+        return None, f"Rules-based report (AI service unavailable: {error_type(error)})"
     if not check_commentary(text, report, banned):
         return None, "Rules-based report (AI commentary failed checks and was discarded)"
     return text.strip(), "Rules-based report with AI commentary"

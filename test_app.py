@@ -135,6 +135,13 @@ def test_supported_ai_commentary_is_kept():
     assert text == reply and "AI commentary" in source
 
 
+def test_ai_failure_shows_the_provider_code():
+    class RateLimitError(Exception):
+        code = "insufficient_quota"
+    _, source = llm.commentary(REPORT, BANNED, "test-key", client=fake_client(RateLimitError("details")))
+    assert "RateLimitError insufficient_quota" in source and "details" not in source
+
+
 def test_ai_failure_falls_back_without_leaking_the_key():
     text, source = llm.commentary(REPORT, BANNED, "sk-secret", client=fake_client(RuntimeError("sk-secret")))
     assert text is None and "unavailable" in source and "sk-secret" not in source
