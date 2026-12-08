@@ -1,11 +1,19 @@
+import importlib
 import os
 from datetime import date, datetime, timezone
 
 import pandas as pd
 import streamlit as st
 
+import data
 import llm
+import logic
 import ui
+
+# Streamlit Cloud can keep earlier modules in memory after a deploy. Reload them if they are out of date.
+if not (hasattr(logic, "executive_appendix") and hasattr(llm, "setting")):
+    for module in (logic, data, llm, ui):  # logic first: data imports from it
+        importlib.reload(module)
 from data import (ADOPTION_TARGET, OWNERS, PRIOR_ADOPTION, PRODUCT, SCENARIOS, VALUE_DEFAULTS,
                   release_evidence, seed)
 from logic import (TOLERANCE, assess_release, cross_check, csv_safe, decision_stale, executive_appendix,

@@ -6,6 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import llm
+import logic
 
 
 @pytest.fixture
@@ -229,3 +230,12 @@ def test_approver_names_are_not_sent_to_the_model(monkeypatch):
     assert len(sent) == 3
     assert not any("Zelda" in s or "Yusuf" in s for s in sent)
     assert "Zelda Releaseowner" in at.session_state["exec_pack"]["report"]
+
+
+def test_app_recovers_when_an_outdated_module_is_still_loaded(monkeypatch):
+    """After a deploy the server can hold the previous logic module while app.py is already new."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delattr(logic, "executive_appendix")
+    at = AppTest.from_file("app.py", default_timeout=60).run()
+    assert not at.exception
+
