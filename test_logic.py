@@ -3,7 +3,9 @@ from datetime import date
 import pandas as pd
 from logic import (uat_gate, value_calc, value_warnings, facts_preserved,
                    signoff_valid, cross_check, owner_reminders, assess_release,
-                   stakeholder_reminders, revoke_stale_approvals, revoke_signoff, csv_safe)
+                   stakeholder_reminders, revoke_stale_approvals, revoke_signoff, csv_safe,
+                   next_actions, rag_status, leadership_decisions)
+from data import release_evidence, seed
 
 
 def defects(rows):
@@ -115,3 +117,62 @@ def test_assumption_change_revokes_signoff_even_if_variance_is_unchanged():
 
 def test_csv_formula_injection_is_neutralised():
     assert csv_safe("=HYPERLINK(1)").startswith("'") and csv_safe("Asha") == "Asha"
+
+
+# ---------------- Security priority, RAG status and evidence coverage ----------------
+TODAY = date(2030, 1, 10)
+
+
+def assess_seed(s):
+    return assess_release(s["tests"].Status.tolist(), s["defects"], s["approvals"], s["deps"],
+                          s["uat_deadline"], s["release_date"], TODAY)
+
+
+def good_value():
+    return value_calc(100, 90, 5, 3, 10, 220, 100, 100000, 660000)
+
+
+def dep1_action(s):
+    actions = next_actions(assess_seed(s), s["approvals"], good_value(), True, 0.85, s["release_date"], TODAY)
+    return next(a for a in actions if "DEP-1" in a["Action"])
+
+
+def test_open_security_dependency_is_p1_before_it_is_due():
+    s = seed(TODAY)
+    row = dep1_action(s)
+    assert row["Priority"] == "P1" and row["Reason"].startswith("Security blocker") and row["Due"] > TODAY
+    s["deps"]["Security"] = False
+    assert dep1_action(s)["Priority"] == "P2"
+
+
+def test_rag_status_red_amber_green():
+    status, risks = rag_status(assess_seed(seed(TODAY)), good_value(), True, 0.85)
+    assert status == "RED" and any("security" in x for x in risks)
+
+    s = seed(TODAY, "remediated")
+    s["approvals"]["Status"] = "Approved"
+    ready = assess_seed(s)
+    assert rag_status(ready, good_value(), True, 0.85) == ("GREEN", [])
+    assert rag_status(ready, good_value(), False, 0.85)[0] == "AMBER"
+    assert rag_status(ready, good_value(), True, 0.95)[0] == "AMBER"
+    assert rag_status(ready, good_value(), True, 0.85, "No-Go")[0] == "AMBER"
+    assert leadership_decisions(ready, good_value(), True, s["release_date"], "Go") == []
+    assert "Record Go or No-Go" in leadership_decisions(ready, good_value(), True, s["release_date"])[0]
+
+
+def test_every_release_evidence_field_changes_the_reference():
+    def ref(s, product="P"):
+        return release_evidence(product, s["tests"], s["defects"], s["deps"], s["release_date"])
+
+    base = ref(seed(TODAY))
+    for table, row, column, value in [
+            ("tests", 2, "Status", "Pass"), ("defects", 0, "Severity", "Critical"),
+            ("defects", 0, "Status", "Closed"), ("defects", 0, "Owner", "Risk"),
+            ("deps", 0, "Status", "Resolved")]:
+        changed = seed(TODAY)
+        changed[table].loc[row, column] = value
+        assert ref(changed) != base, (table, column)
+    assert ref(seed(TODAY), "Q") != base
+    moved = seed(TODAY)
+    moved["release_date"] = TODAY
+    assert ref(moved) != base
