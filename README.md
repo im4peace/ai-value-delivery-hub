@@ -31,8 +31,7 @@ Automates operational activities associated with User Acceptance Testing and rel
 - Stakeholder approval and sign-off tracking.
 - Rule-based release readiness assessment.
 - Go/No-Go recommendations.
-- UAT deadline, planned release date, approval due dates and dependency tracking.
-- Rule-generated stakeholder reminder drafts (never sent).
+- AI-generated stakeholder reminder drafts.
 - Release status reporting.
 - Human approval and decision tracking.
 
@@ -47,15 +46,13 @@ Supports product performance monitoring, business value measurement, and Finance
 - Return on Investment (ROI) calculations.
 - Finance reconciliation and variance analysis.
 - Finance approval and sign-off tracking.
-- Rules-based business value reports with optional AI commentary.
+- AI-generated business value reports.
 
 ### 3. Centralized Delivery Hub
 
 Provides a consolidated view of product delivery performance and governance.
 
-- Executive overview with KPI cards, prioritised actions and agent activity.
-- Consolidated executive status report (Markdown download).
-- Demo scenarios and reset.
+- Release readiness overview.
 - Business value and Finance reconciliation status.
 - Cross-workflow consistency checks.
 - Human approval tracking.
@@ -68,9 +65,9 @@ The platform follows a lightweight architecture that separates business-critical
 
 - **Presentation Layer:** Streamlit dashboard.
 - **Business Logic Layer:** Python-based deterministic rules and calculations.
-- **AI Layer:** Optional OpenAI commentary added alongside rule-generated reports.
+- **AI Layer:** Optional OpenAI integration for contextual report generation and stakeholder communication drafts.
 - **Governance Layer:** Human approvals, validation controls, and audit logging.
-- **Testing Layer:** Pytest-based validation of business rules and of the Streamlit app.
+- **Testing Layer:** Pytest-based automated validation of business rules.
 
 Generative AI assists with communication and reporting but does not independently authorize releases, approve financial values, or execute business-critical decisions.
 
@@ -141,9 +138,9 @@ Generative AI functionality can be enabled by configuring the following environm
 - `OPENAI_API_KEY`
 - `OPENAI_MODEL` (optional)
 
-Without an API key, every feature works using rules-based reports.
+Without an API key, the application continues to operate using deterministic reporting templates.
 
-For Streamlit Community Cloud, add `OPENAI_API_KEY` under Streamlit Secrets. AI calls are capped at five per browser session with a 20-second timeout. The cap resets with a new session, so set a spending limit on the key if the app is public.
+For Streamlit Community Cloud, configure API credentials through Streamlit Secrets.
 
 Never commit API credentials to the repository or send confidential banking data to an unapproved AI model.
 
@@ -151,14 +148,9 @@ Never commit API credentials to the repository or send confidential banking data
 
 ```text
 ai-value-delivery-hub/
-├── .streamlit/config.toml
 ├── app.py
 ├── logic.py
-├── data.py
-├── llm.py
-├── ui.py
 ├── test_logic.py
-├── test_app.py
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -167,13 +159,8 @@ ai-value-delivery-hub/
 | File | Description |
 |---|---|
 | app.py | Streamlit interface and agent workflows |
-| logic.py | Deterministic release gates, ROI calculations, reconciliation, revocation rules, actions and report text |
-| data.py | Synthetic banking demo data |
-| llm.py | Optional OpenAI commentary and its checks |
-| ui.py | Header and KPI cards |
-| .streamlit/config.toml | Navy theme |
-| test_logic.py | Tests for business rules |
-| test_app.py | App workflow and AI fallback tests |
+| logic.py | Deterministic release gates, ROI calculations, Finance reconciliation, fact-checking and consistency validation |
+| test_logic.py | Automated tests covering business rules and workflow scenarios |
 | requirements.txt | Python dependencies |
 | .gitignore | Version control exclusions |
 | README.md | Project documentation |
@@ -188,7 +175,7 @@ ai-value-delivery-hub/
 4. Record named stakeholder approvals or rejections.
 5. Resolve outstanding defects and update test results.
 6. Reassess release readiness.
-7. Record the human Go or No-Go decision. Go is available only when all five gates (tests, defects, approvals, dependencies, schedule) are met.
+7. Submit the release recommendation for human review.
 
 ### Business Value and Finance Reconciliation
 
@@ -198,7 +185,7 @@ ai-value-delivery-hub/
 4. Identify variances outside the configured tolerance.
 5. Reconcile financial assumptions and record Finance sign-off.
 6. Generate a business value report.
-7. Record a new sign-off whenever any value input changes; the earlier one is permanently revoked.
+7. Revalidate approvals whenever relevant inputs change.
 
 ### Delivery Governance
 
@@ -206,29 +193,17 @@ The centralized hub consolidates release readiness, business value, Finance reco
 
 It also identifies inconsistencies between workflows, such as business value being signed off while the associated release remains in a NO-GO state.
 
-## Demo Script (about 4 minutes)
-
-1. **Executive Overview**: the release is NO-GO. Walk through the KPI cards and the prioritised actions.
-2. **UAT & Release Agent**: show the five gates and "Why this recommendation?". Run the agent and show the reminder drafts.
-3. In the sidebar, load **Remediated release**. Record Finance and Risk approvals, then record **Go**.
-4. Change one UAT result to Fail. Approvals and the Go decision are revoked, and the audit trail shows why.
-5. **AI Value Delivery Agent**: variance is 6.7% against a 5% tolerance. Set the Finance estimate to 586666.67, then record a sign-off.
-6. Change the annual solution cost. The sign-off is revoked even though the variance has not moved.
-7. Generate the executive status report and download the audit CSV.
-
-Loading a scenario resets all inputs, so load it before recording decisions you want to keep.
-
 ## AI Governance and Responsible AI
 
 The platform incorporates human-in-the-loop principles suitable for controlled banking AI workflows.
 
 - Business-critical calculations and release gates are deterministic and unit-tested.
-- Facts, figures and recommendations in reports are always rule-generated; Generative AI only adds a separately labelled commentary.
-- Commentary that introduces unknown numbers or unsupported status words is discarded. These checks reduce risk but cannot catch every wording error.
-- Approvals and release decisions are revoked when the release evidence changes.
+- Generative AI is restricted to report generation and communication drafting.
+- AI-generated reports are checked against underlying facts, figures, and identifiers.
+- Deterministic reports are used when AI-generated content fails validation.
 - Approvals require a named human decision-maker.
 - Rejections require supporting comments.
-- Finance sign-offs are permanently revoked when any value input changes.
+- Finance sign-offs become stale when relevant inputs change.
 - Reports become stale when underlying data changes.
 - Input validation and sanity warnings support data quality.
 - Stakeholder reminders are drafted but never automatically sent.
@@ -253,8 +228,7 @@ The current version is a lightweight working prototype designed to validate AI-a
 
 - Uses synthetic banking data.
 - Supports manually editable operational data.
-- Audit logs are maintained in memory for the browser session, are not tamper-proof and are not permanently stored. Reset clears them.
-- Earlier months in the adoption trend are synthetic.
+- Audit logs are maintained in memory for the browser session and are not permanently stored.
 - Approver identities are manually entered and are not authenticated.
 - Reports represent snapshots and must be regenerated after data changes.
 - Finance reconciliation uses an illustrative 5% variance tolerance.
@@ -270,7 +244,7 @@ The platform can be extended through the following capabilities:
 - Microsoft Copilot Studio integration for enterprise AI agents.
 - Power Automate for workflow orchestration.
 - Microsoft Teams integration for stakeholder reminders and approvals.
-- Dependency and deadline monitoring fed from source systems, with scheduled alerts.
+- Automated dependency and deadline monitoring.
 - Multi-product and multi-pod delivery dashboards.
 - Role-based access control and enterprise SSO.
 - Persistent database and append-only audit logging.
@@ -295,4 +269,3 @@ GitHub: [github.com/im4peace](https://github.com/im4peace)
 AI should reduce operational complexity, not accountability.
 
 The objective of AI Value Delivery Hub is to automate repetitive product operations, improve decision visibility, and enable Product Owners to spend more time delivering measurable business value while maintaining appropriate human oversight.
-
